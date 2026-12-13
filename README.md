@@ -2,9 +2,13 @@
 
 **“Same as last time?”** A phone-order voice agent for Foodics restaurants. It recognises the caller from caller ID, offers their usual order, takes changes from the real menu, reads back the total with 15% VAT, and puts the order on the branch's cashier screen only after a clear yes.
 
-Live: https://same-again-ten.vercel.app · Call it: https://same-again-ten.vercel.app/call · Cashier screen: https://same-again-ten.vercel.app/cashier
+Live: https://same-again-ten.vercel.app · Call it: https://same-again-ten.vercel.app/call · Cashier screen: https://same-again-ten.vercel.app/cashier · Walkthrough on YouTube: https://youtu.be/1vpd_9FfY9g
 
 > **Unofficial demo by Sudeep B D. Not affiliated with Foodics.** It is built only from Foodics' public developer docs. The restaurant, menu, customers, phone numbers and orders are all fake, and no Foodics system is called: the API it talks to is a mock shaped like the documented Foodics API v5, behind a `FOODICS_BASE_URL` that can point at the real one.
+
+https://github.com/user-attachments/assets/cf3238ea-c9ae-4d7d-bc9a-22d4b6133131
+
+The walkthrough is a real call, recorded from a local run of this repo against the same database, with OpenAI `gpt-5.4-mini` as the agent model. The hosted demo runs the same code on Groq's free tier, so its replies can be a little slower when the free per-minute budget is busy.
 
 ## Why
 
