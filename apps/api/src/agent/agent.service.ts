@@ -82,7 +82,8 @@ export class AgentService {
         const reply = "Sorry, the line dropped for a second. Could you say that again?";
         const kept = [...(session.messages as Msg[]), { role: "user" as const, content: text }, { role: "assistant" as const, content: reply }];
         session.replies = [...(session.replies as string[]), reply];
-        await this.db.callSession.update({ where: { id: session.id }, data: { messages: kept as unknown as Prisma.InputJsonValue, replies: session.replies, turns: session.turns, lastUserText: text } });
+        const failed = [...(session.events as ToolEvent[]), { tool: "llm", args: {}, injected: [], ok: false, result: { error: "MODEL_UNAVAILABLE", message: (e as Error).message.slice(0, 300) }, ms: 0 }];
+        await this.db.callSession.update({ where: { id: session.id }, data: { messages: kept as unknown as Prisma.InputJsonValue, replies: session.replies, turns: session.turns, lastUserText: text, events: failed as unknown as Prisma.InputJsonValue } });
         return { reply, events: [], orderId: session.orderId, ended: false };
       }
     } finally {
