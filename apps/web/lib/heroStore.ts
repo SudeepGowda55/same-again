@@ -18,10 +18,10 @@ export const SIM_CALL = {
     { who: "caller", text: "Make it two meals, and a water instead of the Pepsi." },
     { who: "agent", text: "Two meals with extra garlic and a water: 52 riyals with VAT. Shall I place it?" },
     { who: "caller", text: "Yes, please." },
-    { who: "agent", text: "Done. Order 1042 is on the Olaya screen now." },
+    { who: "agent", text: "Done. Order 1042 is on the Olaya cashier screen now." },
   ],
   ticket: {
-    lines: [["2x Chicken shawarma meal", "48.00"], ["   + Extra garlic x2", "2.00"], ["1x Water", "2.00"]] as [string, string][],
+    lines: [["2x Chicken shawarma meal", "50.00"], ["   + Extra garlic x2", ""], ["1x Water", "2.00"]] as [string, string][],
     vat: "6.78",
     total: "52.00",
     ref: "1042",

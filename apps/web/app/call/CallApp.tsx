@@ -31,6 +31,7 @@ export function CallApp() {
   const agentLevel = useRef(0);
   const recorder = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
+  const discard = useRef(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const log = useRef<HTMLDivElement>(null);
 
@@ -47,6 +48,7 @@ export function CallApp() {
   }, []);
 
   const speak = useCallback(async (reply: string, url: string | null, ended: boolean) => {
+    if (recorder.current?.state === "recording") { discard.current = true; recorder.current.stop(); }
     set("agent");
     setLines((l) => [...l, { who: "agent", text: reply }]);
     const done = () => { agentLevel.current = 0; set(ended ? "ended" : "listening"); };
@@ -112,7 +114,11 @@ export function CallApp() {
       const st = modeRef.current;
       if (!handsFree) return;
       if (st === "listening") {
-        if (rms > 0.035) { loudSince ||= now; if (now - loudSince > 140) startRec(); } else loudSince = 0;
+        // Record from the moment it's the caller's turn so the first word
+        // isn't clipped; only keep it once speech actually starts.
+        if (!recorder.current) startRec();
+        else if (now - (recorder.current as any).__t > 15000) { discard.current = true; stopRec(); }
+        if (rms > 0.035) { loudSince ||= now; if (now - loudSince > 140) set("hearing"); } else loudSince = 0;
       } else if (st === "hearing") {
         if (rms < 0.022) { quietSince ||= now; if (now - quietSince > 900) stopRec(); } else quietSince = 0;
         if (recorder.current && now - (recorder.current as any).__t > 14000) stopRec();
@@ -134,11 +140,12 @@ export function CallApp() {
     r.onstop = () => {
       recorder.current = null;
       const blob = new Blob(chunks.current, { type: r.mimeType });
-      if (blob.size > 2500) void send({ audio: blob }); else set("listening");
+      const drop = discard.current || modeRef.current !== "hearing";
+      discard.current = false;
+      if (!drop && blob.size > 2500) void send({ audio: blob }); else if (modeRef.current === "hearing") set("listening");
     };
     r.start();
     recorder.current = r;
-    set("hearing");
   };
   const stopRec = () => { if (recorder.current?.state === "recording") recorder.current.stop(); };
 
@@ -276,7 +283,7 @@ export function CallApp() {
             <input value={text} onChange={(e) => setText(e.target.value)} placeholder={live ? "…or type what the caller says" : "Start a call first"} disabled={!live} aria-label="Type a reply"
               className="flex-1 rounded-md border border-[rgba(255,227,234,0.2)] bg-[var(--color-pom-ink)] px-3 py-2.5 text-sm outline-none focus:border-[var(--color-saffron)]" />
             {!handsFree && live && (
-              <button type="button" onPointerDown={startRec} onPointerUp={stopRec} className="btn btn-paper">Hold to talk</button>
+              <button type="button" onPointerDown={() => { startRec(); set("hearing"); }} onPointerUp={stopRec} className="btn btn-paper">Hold to talk</button>
             )}
             <button className="btn btn-ghost" disabled={!live}>Send</button>
           </form>
