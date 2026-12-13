@@ -1,0 +1,106 @@
+# Same Again
+
+**“Same as last time?”** A phone-order voice agent for Foodics restaurants. It recognises the caller from caller ID, offers their usual order, takes changes from the real menu, reads back the total with 15% VAT, and puts the order on the branch's cashier screen only after a clear yes.
+
+Live: https://same-again.vercel.app · Call it: https://same-again.vercel.app/call · Cashier screen: https://same-again.vercel.app/cashier
+
+> **Unofficial demo by Sudeep B D. Not affiliated with Foodics.** It is built only from Foodics' public developer docs. The restaurant, menu, customers, phone numbers and orders are all fake, and no Foodics system is called: the API it talks to is a mock shaped like the documented Foodics API v5, behind a `FOODICS_BASE_URL` that can point at the real one.
+
+## Why
+
+Foodics runs POS and payments for 40,000+ restaurant branches across the GCC and North Africa and publishes a [Call Center Integration guide](https://developers.foodics.com/guides/call_center_integration) for partners. Phone orders are still taken by people who look the caller up, read the menu and key the order in. Most callers order the same thing again. Same Again shows an agent that takes the order itself, through tools with hard boundaries: it can only read the caller's own history, it can't invent prices, and it can't place anything the caller didn't hear and agree to.
+
+## What a call looks like
+
+1. Caller ID `+966 55 123 4567` comes in. Before anyone speaks, the bridge calls `find_customer` and `get_last_orders` (the guide's lookup order).
+2. *“Hi Ahmed, same chicken shawarma meal with extra garlic and a Pepsi as last time?”*
+3. *“Make it two meals, and one water instead of the Pepsi.”* The agent builds the cart from `get_menu`.
+4. `quote_order` prices it with `/orders_calculator`: *“Two meals with extra garlic and a water, 52 riyals. Shall I place it?”*
+5. *“Yes, please.”* `place_order` posts the stored order, and ticket **#1046** drops onto the Olaya cashier screen.
+
+## Architecture
+
+```
+Browser (Next.js)  ── mic audio ──►  voice loop: Groq Whisper → Groq LLM (tool calling) → Fish Audio TTS (streamed)
+                                          │
+                                          ▼
+                                agent-bridge (NestJS, MCP client)
+                                  · injects phone / customer_id / session_id
+                                  · place_order only on the newest quote, read back last turn, followed by a clear yes
+                                          │  MCP (in-process; also /mcp over Streamable HTTP and stdio)
+                                          ▼
+                                foodics-mcp (5 tools, zod schemas)
+                                          │  HTTP, FOODICS_BASE_URL
+                                          ▼
+                           Foodics API v5 mock (NestJS + Postgres via Prisma)
+                                          ▲
+Cashier screen (Next.js) ── polls GET /orders every 2 s ──┘
+```
+
+| Part | Where | Notes |
+|---|---|---|
+| Foodics v5 mock | `apps/api/src/foodics` | `/whoami`, `/settings`, `/branches`, `/products?include=modifiers`, `/customers?filter[phone]=`, `POST /customers`, `/orders?filter[customer_id]=`, `POST /orders_calculator`, `POST /orders`. JSON:API-style `{ data, links, meta }`, Bearer token, Laravel-style 422 errors. |
+| foodics-mcp | `apps/api/src/mcp` | `find_customer`, `get_last_orders`, `get_menu`, `quote_order`, `place_order`. Runs over stdio (`npm run mcp:stdio`), Streamable HTTP (`/mcp`) or in-process. |
+| agent-bridge | `apps/api/src/agent/bridge.service.ts` | The only path from the model to Foodics. Strips identity fields from the schemas the model sees and fills them from the verified session. |
+| Voice loop | `apps/api/src/agent` | Groq `whisper-large-v3-turbo`; Groq `gpt-oss-20b` with tool calling, rotating to `gpt-oss-120b` and `qwen3.8-27b` when a free-tier per-minute budget runs out; Fish Audio `s2.1-pro-free` voice streamed as MP3. |
+| Web | `apps/web` | Story page, `/call`, `/cashier`, `/how` (asks the MCP server for `tools/list` live). |
+
+## Guardrails
+
+- **Identity is not the model's to choose.** `find_customer` always uses the session's caller ID; `get_last_orders` only reads that customer.
+- **Prices never come from the model.** `quote_order` fills unit prices from the menu and asks `/orders_calculator` for totals; the agent reads the total from the quote.
+- **Nothing changes at the last step.** `place_order` takes only a `quote_id`. The exact `/orders` body was stored when the quote was made.
+- **A yes must follow the read-back.** Only the newest quote, read back in the previous turn, and the caller's next words must be a clear yes. Any other turn makes the quote stale.
+- **Retries can't double-order.** The order UUIDv4 is generated once per quote. A retry hits Foodics' documented `422 {"errors":{"id":["Duplicate ID."]}}` and returns the existing order.
+- **Call Center test cases.** Phone lookup first, blacklisted customers routed to staff, branches with `receives_online_orders: false` refused with an alternative, inactive items explained.
+
+## Public docs it follows
+
+- [Call Center Integration](https://developers.foodics.com/guides/call_center_integration): whoami → settings → customer by phone → order history.
+- [Making Orders](https://developers.foodics.com/guides/making-orders): `orders_calculator`, client-generated UUIDv4 ids, the Duplicate ID error, order types and statuses.
+- [Order Calculation Formulas](https://developers.foodics.com/guides/order-calculation-formulas): tax-inclusive totals.
+
+The mock implements the subset of fields this flow needs; field names follow the docs, but it is not Foodics' schema.
+
+## Run it
+
+Node 22, Postgres.
+
+```bash
+# API: mock + MCP server + bridge + voice loop
+cd apps/api
+cp .env.example .env          # add GROQ_API_KEY and FISH_API_KEY
+npm install
+npx prisma db push && npm run seed
+npm run dev                   # http://localhost:8791
+
+# Web
+cd ../web
+cp .env.example .env.local
+npm install
+npm run dev                   # http://localhost:3000
+```
+
+Use the MCP server from any MCP client:
+
+```json
+{ "mcpServers": { "foodics": {
+  "command": "npx", "args": ["tsx", "--env-file=.env", "src/mcp/stdio.ts"],
+  "cwd": "/path/to/same-again/apps/api" } } }
+```
+
+Set `FOODICS_BASE_URL=https://api-sandbox.foodics.com/v5` and a sandbox `FOODICS_TOKEN` to run the same tools against the real API.
+
+## Roadmap
+
+- **Real telephony.** Put the same bridge behind a SIP or WhatsApp voice gateway; the `/tools/:name` endpoints already serve any voice platform's server tools with the same guardrails.
+- **Arabic.** Whisper and the agent already handle Arabic text; add a Saudi-dialect voice and bilingual prompts.
+- **Hand off to the Foodics call center module.** When a caller needs a person, open `console.foodics.com/orders?phone=…` for the agent, as the guide describes.
+- **Delivery orders.** Type 3 with `customer_address_id`, delivery zones and charges.
+- **One agent across Foodics' AI work.** The same MCP server could give an analytics assistant read access and a phone agent write access to the same POS, with each tool's permissions kept at the bridge.
+
+## Built by
+
+Sudeep B D, backend and full-stack engineer (TypeScript, NestJS, PostgreSQL, payments and integrations). [LinkedIn](https://www.linkedin.com/in/sudeepgowda) · [GitHub](https://github.com/SudeepGowda55) · [Portfolio](https://sudeepgowda.tech)
+
+MIT licence.
