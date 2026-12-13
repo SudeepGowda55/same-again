@@ -16,7 +16,12 @@ const groq = (model: string): Provider => ({ name: "groq", url: "https://api.gro
 // Groq's free tier allows about 8k tokens per minute per model, and a call
 // needs 2-3k. Each model has its own budget, so requests go to whichever
 // model has the most tokens left (read from Groq's rate-limit headers).
-const PROVIDERS: Provider[] = (process.env.AGENT_MODELS ?? "openai/gpt-oss-20b,openai/gpt-oss-120b,qwen/qwen3.8-27b").split(",").map((m) => groq(m.trim()));
+// OPENAI_API_KEY is only ever set on a local run (the recorded demo); the
+// hosted API has no OpenAI key and uses the Groq models below.
+const openai: Provider[] = process.env.OPENAI_API_KEY
+  ? [{ name: "openai", url: "https://api.openai.com/v1/chat/completions", key: () => process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL ?? "gpt-5.4-mini", remaining: 1e9, resetAt: 0 }]
+  : [];
+const PROVIDERS: Provider[] = [...openai, ...(process.env.AGENT_MODELS ?? "openai/gpt-oss-20b,openai/gpt-oss-120b,qwen/qwen3.8-27b").split(",").map((m) => groq(m.trim()))];
 
 const seconds = (v: string | null) => {
   const m = /(?:(\d+)m)?([\d.]+)s/.exec(v ?? "");
@@ -27,11 +32,13 @@ async function once(p: Provider, messages: Msg[], tools: LlmTool[]) {
   const res = await fetch(p.url, {
     method: "POST",
     headers: { Authorization: `Bearer ${p.key()}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: p.model, messages, tools, tool_choice: "auto", temperature: 0.3, max_tokens: 700,
-      ...(p.model.startsWith("openai/gpt-oss") && { reasoning_effort: "low" }),
-      ...(p.model.startsWith("qwen/") && { reasoning_effort: "none" }),
-    }),
+    body: JSON.stringify(p.name === "openai"
+      ? { model: p.model, messages, tools, tool_choice: "auto", max_completion_tokens: 700, reasoning_effort: "none" }
+      : {
+        model: p.model, messages, tools, tool_choice: "auto", temperature: 0.3, max_tokens: 700,
+        ...(p.model.startsWith("openai/gpt-oss") && { reasoning_effort: "low" }),
+        ...(p.model.startsWith("qwen/") && { reasoning_effort: "none" }),
+      }),
   });
   const left = res.headers.get("x-ratelimit-remaining-tokens");
   if (left !== null) { p.remaining = Number(left); p.resetAt = Date.now() + seconds(res.headers.get("x-ratelimit-reset-tokens")); }
@@ -49,7 +56,7 @@ export async function complete(messages: Msg[], tools: LlmTool[]) {
   let last: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     const now = Date.now();
-    const budget = (p: Provider) => (p.resetAt < now ? 8000 : p.remaining);
+    const budget = (p: Provider) => (p.name === "openai" ? 1e9 : p.resetAt < now ? 8000 : p.remaining);
     for (const p of [...PROVIDERS].sort((a, b) => budget(b) - budget(a))) {
       try {
         return await once(p, messages, tools);
