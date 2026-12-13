@@ -1,0 +1,35 @@
+{
+  "name": "same-again-api",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "scripts": {
+    "build": "prisma generate && tsc -p tsconfig.json",
+    "start": "node dist/main.js",
+    "dev": "tsx watch src/main.ts",
+    "db:push": "prisma db push",
+    "seed": "tsx prisma/seed.ts",
+    "mcp:stdio": "tsx src/mcp/stdio.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "postinstall": "prisma generate"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@nestjs/common": "11.1.9",
+    "@nestjs/core": "11.1.9",
+    "@nestjs/platform-express": "11.1.9",
+    "@prisma/client": "6.19.3",
+    "multer": "2.0.2",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.5",
+    "@types/multer": "2.0.0",
+    "@types/node": "22.19.1",
+    "prisma": "6.19.3",
+    "tsx": "4.20.6",
+    "typescript": "5.9.3"
+  }
+}

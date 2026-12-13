@@ -1,0 +1,126 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// The tables behind the Foodics-shaped mock (/v5). Field names follow the
+// public Foodics API v5 docs; this is not Foodics' schema.
+model Branch {
+  id                   String  @id
+  name                 String
+  nameLocalized        String?
+  reference            String
+  receivesOnlineOrders Boolean
+  address              String?
+  orders               Order[]
+}
+
+model Product {
+  id            String            @id
+  sku           String
+  name          String
+  nameLocalized String?
+  description   String?
+  category      String
+  price         Float
+  isActive      Boolean
+  sort          Int               @default(0)
+  modifiers     ProductModifier[]
+}
+
+model Modifier {
+  id            String            @id
+  name          String
+  nameLocalized String?
+  reference     String
+  options       ModifierOption[]
+  products      ProductModifier[]
+}
+
+model ModifierOption {
+  id            String   @id
+  modifierId    String
+  name          String
+  nameLocalized String?
+  sku           String
+  price         Float
+  modifier      Modifier @relation(fields: [modifierId], references: [id])
+}
+
+model ProductModifier {
+  productId  String
+  modifierId String
+  product    Product  @relation(fields: [productId], references: [id])
+  modifier   Modifier @relation(fields: [modifierId], references: [id])
+
+  @@id([productId, modifierId])
+}
+
+model Customer {
+  id            String   @id
+  name          String
+  dialCode      Int
+  phone         String   @unique
+  email         String?
+  isBlacklisted Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  orders        Order[]
+}
+
+model Order {
+  id            String    @id
+  number        Int       @default(autoincrement())
+  type          Int
+  source        Int       @default(2)
+  status        Int       @default(1)
+  branchId      String
+  customerId    String?
+  subtotalPrice Float
+  totalPrice    Float
+  taxAmount     Float
+  roundingAmount Float    @default(0)
+  kitchenNotes  String?
+  customerNotes String?
+  products      Json
+  createdAt     DateTime  @default(now())
+  branch        Branch    @relation(fields: [branchId], references: [id])
+  customer      Customer? @relation(fields: [customerId], references: [id])
+
+  @@index([branchId, createdAt])
+  @@index([customerId, createdAt])
+}
+
+// Agent side (not part of the mock): priced quotes and call sessions.
+model Quote {
+  id        String    @id
+  sessionId String
+  branchId  String
+  orderId   String // UUIDv4 generated once per quote and reused on every retry
+  request   Json // the exact /orders body that place_order will send
+  summary   Json
+  total     Float
+  expiresAt DateTime
+  placedAt  DateTime?
+  createdAt DateTime  @default(now())
+}
+
+model CallSession {
+  id         String   @id
+  phone      String
+  dialCode   Int      @default(966)
+  customerId String?
+  messages   Json     @default("[]")
+  events     Json     @default("[]")
+  turns      Int      @default(0)
+  quoteId    String?
+  quotedAt   DateTime?
+  orderId    String?
+  ip         String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
