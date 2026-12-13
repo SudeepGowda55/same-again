@@ -9,5 +9,5 @@ export const config = {
   fishVoice: process.env.FISH_VOICE_ID ?? "933563129e564b19a115bedd57b7406a",
   quoteTtlMs: 5 * 60_000,
   maxTurnsPerCall: Number(process.env.MAX_TURNS_PER_CALL ?? 40),
-  maxCallsPerHourPerIp: Number(process.env.MAX_CALLS_PER_HOUR ?? 12),
+  maxCallsPerHourPerIp: Number(process.env.MAX_CALLS_PER_HOUR ?? 30),
 };
