@@ -1,6 +1,6 @@
 export const SITE = {
   name: "Same Again",
-  url: "https://same-again-ten.vercel.app",
+  url: "https://same-again.sudeepgowda.tech",
   repo: "https://github.com/SudeepGowda55/same-again",
   tagline: "a phone-order voice agent for Foodics restaurants",
   disclaimer: "Unofficial demo by Sudeep B D. Not affiliated with Foodics.",
