@@ -67,6 +67,7 @@ async function main() {
     prisma.productModifier.deleteMany(), prisma.modifierOption.deleteMany(), prisma.modifier.deleteMany(),
     prisma.product.deleteMany(), prisma.customer.deleteMany(), prisma.branch.deleteMany(),
   ]);
+  await prisma.$executeRawUnsafe(`ALTER SEQUENCE "Order_number_seq" RESTART WITH 1041`);
   await prisma.branch.createMany({ data: branches });
   for (const m of modifiers) {
     await prisma.modifier.create({ data: { id: m.id, name: m.name, reference: m.reference, options: { create: m.options } } });

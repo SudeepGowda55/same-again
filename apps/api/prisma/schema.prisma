@@ -118,7 +118,9 @@ model CallSession {
   events     Json     @default("[]")
   turns      Int      @default(0)
   quoteId    String?
-  quotedAt   DateTime?
+  quotedTurn Int?
+  lastUserText String?
+  replies    Json     @default("[]")
   orderId    String?
   ip         String?
   createdAt  DateTime @default(now())

@@ -6,10 +6,10 @@
   "scripts": {
     "build": "prisma generate && tsc -p tsconfig.json",
     "start": "node dist/main.js",
-    "dev": "tsx watch src/main.ts",
+    "dev": "tsx watch --env-file=.env src/main.ts",
     "db:push": "prisma db push",
-    "seed": "tsx prisma/seed.ts",
-    "mcp:stdio": "tsx src/mcp/stdio.ts",
+    "seed": "tsx --env-file=.env prisma/seed.ts",
+    "mcp:stdio": "tsx --env-file=.env src/mcp/stdio.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "postinstall": "prisma generate"
   },
@@ -22,7 +22,7 @@
     "multer": "2.0.2",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
-    "zod": "3.25.76"
+    "zod": "4.1.12"
   },
   "devDependencies": {
     "@types/express": "5.0.5",
