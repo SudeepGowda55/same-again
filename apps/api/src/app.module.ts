@@ -1,4 +1,6 @@
-import { Controller, Get, Module } from "@nestjs/common";
+import { Controller, Get, Headers, Module } from "@nestjs/common";
+import { createHash } from "node:crypto";
+import { configured, pingBedrock } from "./agent/llm";
 import { AgentService } from "./agent/agent.service";
 import { BridgeService } from "./agent/bridge.service";
 import { VoiceController } from "./agent/voice.controller";
@@ -14,8 +16,18 @@ class HealthController {
   }
 }
 
+@Controller("health")
+class LlmHealthController {
+  @Get("llm")
+  async llm(@Headers("x-check") check?: string) {
+    const key = process.env.AWS_BEARER_TOKEN_BEDROCK ?? "";
+    const proof = key ? createHash("sha256").update(key).digest("hex") : null;
+    return { configured: configured(), bedrockCall: proof && check === proof ? await pingBedrock() : "send x-check: sha256(key) to run a live call" };
+  }
+}
+
 @Module({
-  controllers: [HealthController, FoodicsController, McpController, VoiceController],
+  controllers: [HealthController, LlmHealthController, FoodicsController, McpController, VoiceController],
   providers: [PrismaService, BridgeService, AgentService],
 })
 export class AppModule {}

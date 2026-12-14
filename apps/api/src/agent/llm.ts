@@ -34,15 +34,16 @@ const seconds = (v: string | null) => {
 };
 
 async function once(p: Provider, messages: Msg[], tools: LlmTool[]) {
+  const withTools = tools.length ? { tools, tool_choice: "auto" as const } : {};
   const res = await fetch(p.url, {
     method: "POST",
     headers: { Authorization: `Bearer ${p.key()}`, "Content-Type": "application/json" },
     body: JSON.stringify(p.name === "openai"
-      ? { model: p.model, messages, tools, tool_choice: "auto", max_completion_tokens: 700, reasoning_effort: "none" }
+      ? { model: p.model, messages, ...withTools, max_completion_tokens: 700, reasoning_effort: "none" }
       : p.name === "bedrock"
-      ? { model: p.model, messages, tools, tool_choice: "auto", max_tokens: 2000, temperature: 0.3 }
+      ? { model: p.model, messages, ...withTools, max_tokens: 2000, temperature: 0.3 }
       : {
-        model: p.model, messages, tools, tool_choice: "auto", temperature: 0.3, max_tokens: 700,
+        model: p.model, messages, ...withTools, temperature: 0.3, max_tokens: 700,
         ...(p.model.startsWith("openai/gpt-oss") && { reasoning_effort: "low" }),
         ...(p.model.startsWith("qwen/") && { reasoning_effort: "none" }),
       }),
@@ -80,4 +81,20 @@ export async function complete(messages: Msg[], tools: LlmTool[]) {
     await sleep(Math.max(wait, 500));
   }
   throw last;
+}
+
+// Health check: which providers are configured (no secrets), and an optional
+// live one-word call to Bedrock for whoever can prove they hold the key.
+export function configured() {
+  return { groq: PROVIDERS.filter((p) => p.name === "groq" && p.key()).map((p) => p.model), openai: openai.length > 0, bedrock: BEDROCK ? BEDROCK.model : null };
+}
+export async function pingBedrock() {
+  if (!BEDROCK) return { ok: false, error: "AWS_BEARER_TOKEN_BEDROCK not set" };
+  const t = Date.now();
+  try {
+    const r = await once(BEDROCK, [{ role: "user", content: "Reply with just: ok" }], []);
+    return { ok: true, model: r.model, reply: (r.content ?? "").slice(0, 20), ms: Date.now() - t };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message.slice(0, 200), ms: Date.now() - t };
+  }
 }
