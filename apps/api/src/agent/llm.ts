@@ -22,6 +22,11 @@ const openai: Provider[] = process.env.OPENAI_API_KEY
   ? [{ name: "openai", url: "https://api.openai.com/v1/chat/completions", key: () => process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL ?? "gpt-5.4-mini", remaining: 1e9, resetAt: 0 }]
   : [];
 const PROVIDERS: Provider[] = [...openai, ...(process.env.AGENT_MODELS ?? "openai/gpt-oss-20b,openai/gpt-oss-120b,qwen/qwen3.8-27b").split(",").map((m) => groq(m.trim()))];
+// When every Groq model is out of budget: Kimi K3.1 on Amazon Bedrock (Sydney,
+// OpenAI-compatible, Bedrock API key in AWS_BEARER_TOKEN_BEDROCK).
+const BEDROCK: Provider | null = process.env.AWS_BEARER_TOKEN_BEDROCK
+  ? { name: "bedrock", url: `${process.env.BEDROCK_URL ?? "https://bedrock-runtime.ap-southeast-2.amazonaws.com/openai/v1"}/chat/completions`, key: () => process.env.AWS_BEARER_TOKEN_BEDROCK, model: process.env.BEDROCK_MODEL ?? "global.moonshotai.kimi-k3.1", remaining: 1e9, resetAt: 0 }
+  : null;
 
 const seconds = (v: string | null) => {
   const m = /(?:(\d+)m)?([\d.]+)s/.exec(v ?? "");
@@ -34,6 +39,8 @@ async function once(p: Provider, messages: Msg[], tools: LlmTool[]) {
     headers: { Authorization: `Bearer ${p.key()}`, "Content-Type": "application/json" },
     body: JSON.stringify(p.name === "openai"
       ? { model: p.model, messages, tools, tool_choice: "auto", max_completion_tokens: 700, reasoning_effort: "none" }
+      : p.name === "bedrock"
+      ? { model: p.model, messages, tools, tool_choice: "auto", max_tokens: 2000, temperature: 0.3 }
       : {
         model: p.model, messages, tools, tool_choice: "auto", temperature: 0.3, max_tokens: 700,
         ...(p.model.startsWith("openai/gpt-oss") && { reasoning_effort: "low" }),
@@ -57,16 +64,17 @@ export async function complete(messages: Msg[], tools: LlmTool[]) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const now = Date.now();
     const budget = (p: Provider) => (p.name === "openai" ? 1e9 : p.resetAt < now ? 8000 : p.remaining);
-    for (const p of [...PROVIDERS].sort((a, b) => budget(b) - budget(a))) {
+    for (const p of [...[...PROVIDERS].sort((a, b) => budget(b) - budget(a)), ...(BEDROCK ? [BEDROCK] : [])]) {
       try {
         return await once(p, messages, tools);
       } catch (e) {
         last = e;
-        if (!(e instanceof LlmError) || ![400, 408, 413, 422, 429, 500, 502, 503].includes(e.status)) throw e;
+        if (!(e instanceof LlmError) || ![400, 401, 402, 403, 404, 408, 413, 422, 429, 500, 502, 503].includes(e.status)) throw e;
       }
     }
     // Every model is over its per-minute budget: wait for the soonest reset
     // (if it is a few seconds away) and go round once more.
+    if (BEDROCK) break; // Bedrock already had its turn; don't wait on Groq
     const wait = Math.min(...PROVIDERS.map((p) => p.resetAt)) - Date.now();
     if (wait > 9000) break;
     await sleep(Math.max(wait, 500));
