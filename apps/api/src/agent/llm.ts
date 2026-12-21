@@ -86,7 +86,7 @@ export async function complete(messages: Msg[], tools: LlmTool[]) {
 // Health check: which providers are configured (no secrets), and an optional
 // live one-word call to Bedrock for whoever can prove they hold the key.
 export function configured() {
-  return { groq: PROVIDERS.filter((p) => p.name === "groq" && p.key()).map((p) => p.model), openai: openai.length > 0, bedrock: BEDROCK ? BEDROCK.model : null };
+  return { speechToText: process.env.DEEPGRAM_API_KEY ? "deepgram nova-3 (groq whisper backup)" : "groq whisper", groq: PROVIDERS.filter((p) => p.name === "groq" && p.key()).map((p) => p.model), openai: openai.length > 0, bedrock: BEDROCK ? BEDROCK.model : null };
 }
 export async function pingBedrock() {
   if (!BEDROCK) return { ok: false, error: "AWS_BEARER_TOKEN_BEDROCK not set" };

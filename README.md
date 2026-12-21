@@ -25,7 +25,7 @@ Foodics runs POS and payments for 40,000+ restaurant branches across the GCC and
 ## Architecture
 
 ```
-Browser (Next.js)  ── mic audio ──►  voice loop: Groq Whisper → Groq LLM (tool calling) → Fish Audio TTS (streamed)
+Browser (Next.js)  ── mic audio ──►  voice loop: Deepgram Nova-3 → Groq LLM (tool calling) → Fish Audio TTS (streamed)
                                           │
                                           ▼
                                 agent-bridge (NestJS, MCP client)
@@ -46,7 +46,7 @@ Cashier screen (Next.js) ── polls GET /orders every 2 s ──┘
 | Foodics v5 mock | `apps/api/src/foodics` | `/whoami`, `/settings`, `/branches`, `/products?include=modifiers`, `/customers?filter[phone]=`, `POST /customers`, `/orders?filter[customer_id]=`, `POST /orders_calculator`, `POST /orders`. JSON:API-style `{ data, links, meta }`, Bearer token, Laravel-style 422 errors. |
 | foodics-mcp | `apps/api/src/mcp` | `find_customer`, `get_last_orders`, `get_menu`, `quote_order`, `place_order`. Runs over stdio (`npm run mcp:stdio`), Streamable HTTP (`/mcp`) or in-process. |
 | agent-bridge | `apps/api/src/agent/bridge.service.ts` | The only path from the model to Foodics. Strips identity fields from the schemas the model sees and fills them from the verified session. |
-| Voice loop | `apps/api/src/agent` | Groq `whisper-large-v3-turbo`; Groq `gpt-oss-20b` with tool calling, rotating to `gpt-oss-120b` and `qwen3.8-27b` when a free-tier per-minute budget runs out; Fish Audio `s2.1-pro-free` voice streamed as MP3. |
+| Voice loop | `apps/api/src/agent` | Deepgram Nova-3 speech-to-text with menu keyterms (Groq `whisper-large-v3-turbo` as backup); Groq `gpt-oss-20b` with tool calling, rotating to `gpt-oss-120b` and `qwen3.8-27b` when a free-tier per-minute budget runs out, then Kimi K3.1 on Amazon Bedrock; Fish Audio `s2.1-pro-free` voice streamed as MP3. |
 | Web | `apps/web` | Story page, `/call`, `/cashier`, `/how` (asks the MCP server for `tools/list` live). |
 
 ## Guardrails
@@ -73,7 +73,7 @@ Node 22, Postgres.
 ```bash
 # API: mock + MCP server + bridge + voice loop
 cd apps/api
-cp .env.example .env          # add GROQ_API_KEY and FISH_API_KEY
+cp .env.example .env          # add DEEPGRAM_API_KEY, GROQ_API_KEY and FISH_API_KEY (AWS_BEARER_TOKEN_BEDROCK optional)
 npm install
 npx prisma db push && npm run seed
 npm run dev                   # http://localhost:8791

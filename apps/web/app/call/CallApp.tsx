@@ -219,7 +219,7 @@ export function CallApp() {
         <div>
           <span className="eyebrow-dot text-[var(--color-saffron)]">live demo · fake restaurant</span>
           <PrintHeadline lines={["Call Demo Shawarma House."]} className="mt-3 font-[family-name:var(--font-display)] text-4xl leading-tight md:text-6xl" />
-          <p className="mt-3 max-w-2xl text-[rgba(255,227,234,0.75)]">Pick a fake caller ID, start the call and talk. The agent hears you through Groq Whisper, answers in a Fish Audio voice and orders through the Foodics-shaped mock. Headphones help.</p>
+          <p className="mt-3 max-w-2xl text-[rgba(255,227,234,0.75)]">Pick a fake caller ID, start the call and talk. The agent hears you through Deepgram, answers in a Fish Audio voice and orders through the Foodics-shaped mock. Headphones help.</p>
         </div>
         <TLink href="/cashier" className="btn btn-ghost">Open the Olaya cashier screen ↗</TLink>
       </div>
