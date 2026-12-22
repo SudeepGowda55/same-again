@@ -22,8 +22,16 @@ The call flow:
 - If a tool returns an error, explain it simply and offer what you can do. If the customer is blacklisted, do not take an order; say a team member from the branch will call them back.
 - Never discuss anything except ordering from this restaurant.`;
 
+// Some models write the caller's answer after their own question; drop it.
+const ASKED = /(shall i place (?:it|that|the order)\?)[\s\S]*/i;
+
 const describe = (items: { name: string; quantity: number; options: { name: string }[] }[]) =>
   items.map((i) => `${i.quantity > 1 ? `${i.quantity} ` : ""}${i.name.toLowerCase()}${i.options.length ? ` with ${i.options.map((o) => o.name.toLowerCase()).join(" and ")}` : ""}`).join(", ");
+
+const placedReply = (events: ToolEvent[]) => {
+  const p = events.find((e) => e.tool === "place_order" && e.ok);
+  return p && `Order ${p.result.reference} is in, and ${p.result.branch} has it now. Goodbye!`;
+};
 
 export type TurnResult = { reply: string; events: ToolEvent[]; orderId: string | null; ended: boolean };
 
@@ -48,7 +56,7 @@ export class AgentService {
       };
       const who = await run("find_customer", {});
       let branchId = "9a1f03c2";
-      let cue = "The caller is not in the system yet: welcome them, ask for their name and what they'd like.";
+      let cue = "The caller is not in the system yet: welcome them and ask what they'd like.";
       if (who.result.status === "FOUND" && who.result.customer.is_blacklisted) cue = "This customer is blacklisted: greet them politely and say a team member from the branch will call them back.";
       else if (who.result.status === "FOUND") {
         const last = await run("get_last_orders", { limit: 3 });
@@ -70,21 +78,23 @@ export class AgentService {
   async turn(session: CallSession, text: string): Promise<TurnResult> {
     const { client, close } = await this.bridge.open();
     try {
+      const events: ToolEvent[] = [];
       session.turns += 1;
       session.lastUserText = text;
       const messages: Msg[] = [...(session.messages as Msg[]), { role: "user", content: text }];
       try {
-        return await this.loop(client, session, messages, []);
+        return await this.loop(client, session, messages, events);
       } catch (e) {
         // Keep the caller's words and the turn count even when the model is
         // unavailable, so a later "yes" can't place a quote they changed.
         console.error("turn failed", (e as Error).message);
-        const reply = "Sorry, the line dropped for a second. Could you say that again?";
+        const placed = placedReply(events);
+        const reply = placed ?? "Sorry, the line dropped for a second. Could you say that again?";
         const kept = [...(session.messages as Msg[]), { role: "user" as const, content: text }, { role: "assistant" as const, content: reply }];
         session.replies = [...(session.replies as string[]), reply];
-        const failed = [...(session.events as ToolEvent[]), { tool: "llm", args: {}, injected: [], ok: false, result: { error: "MODEL_UNAVAILABLE", message: (e as Error).message.slice(0, 300) }, ms: 0 }];
-        await this.db.callSession.update({ where: { id: session.id }, data: { messages: kept as unknown as Prisma.InputJsonValue, replies: session.replies, turns: session.turns, lastUserText: text, events: failed as unknown as Prisma.InputJsonValue } });
-        return { reply, events: [], orderId: session.orderId, ended: false };
+        const failed = [...(session.events as ToolEvent[]), ...events, { tool: "llm", args: {}, injected: [], ok: false, result: { error: "MODEL_UNAVAILABLE", message: (e as Error).message.slice(0, 300) }, ms: 0 }];
+        await this.db.callSession.update({ where: { id: session.id }, data: { messages: kept as unknown as Prisma.InputJsonValue, replies: session.replies, turns: session.turns, lastUserText: text, orderId: session.orderId, events: failed as unknown as Prisma.InputJsonValue } });
+        return { reply, events, orderId: session.orderId, ended: !!placed };
       }
     } finally {
       await close();
@@ -97,8 +107,9 @@ export class AgentService {
     for (let step = 0; step < 6; step++) {
       const msg = await complete([{ role: "system", content: SYSTEM }, ...messages], tools);
       if (process.env.LOG_LLM) console.log(`llm ${msg.model} tokens=${msg.usage}`);
-      messages.push({ role: "assistant", content: msg.content ?? null, ...(msg.tool_calls?.length && { tool_calls: msg.tool_calls }) });
-      if (!msg.tool_calls?.length) { reply = (msg.content ?? "").trim(); break; }
+      const content = msg.tool_calls?.length ? msg.content : msg.content?.replace(ASKED, "$1");
+      messages.push({ role: "assistant", content: content ?? null, ...(msg.tool_calls?.length && { tool_calls: msg.tool_calls }) });
+      if (!msg.tool_calls?.length) { reply = (content ?? "").trim(); break; }
       for (const tc of msg.tool_calls) {
         let args: Record<string, unknown> = {};
         try { args = JSON.parse(tc.function.arguments || "{}"); } catch { /* model sent bad JSON; the tool will say what's missing */ }
@@ -108,7 +119,8 @@ export class AgentService {
         messages.push({ role: "tool", tool_call_id: tc.id, content: forModel(ev) });
       }
     }
-    if (!reply) reply = "Sorry, give me one moment. Could you say that again?";
+    const placed = placedReply(events);
+    if (!reply) reply = placed ?? "Sorry, give me one moment. Could you say that again?";
     const replies = [...(session.replies as string[]), reply];
     const allEvents = [...(session.events as ToolEvent[]), ...events];
     await this.db.callSession.update({
@@ -120,6 +132,6 @@ export class AgentService {
       },
     });
     session.replies = replies;
-    return { reply, events, orderId: session.orderId, ended: !!session.orderId && /bye|goodbye/i.test(reply) };
+    return { reply, events, orderId: session.orderId, ended: !!placed || (!!session.orderId && /bye/i.test(reply)) };
   }
 }

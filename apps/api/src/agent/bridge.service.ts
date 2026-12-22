@@ -1,5 +1,5 @@
-// agent-bridge: the only path from the language model to Foodics. It talks to
-// foodics-mcp as an MCP client and enforces what the model may not decide:
+// agent-bridge: the only path from the voice agent's model to Foodics. It talks
+// to same-again-mcp as an MCP client and enforces what the model may not decide:
 // who the caller is, which quote is current, and whether the caller said yes.
 import { Inject, Injectable } from "@nestjs/common";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -39,7 +39,7 @@ export type LlmTool = { type: "function"; function: { name: string; description:
 // schemas the model sees, so it cannot even try to set them.
 const INJECTED = ["phone", "customer_id", "session_id"];
 const YES = /\b(yes|yeah|yep|yup|sure|ok(ay)?|go ahead|place it|confirm(ed)?|correct|please do|do it|sounds good|perfect|that'?s right|alright)\b|نعم|تمام|اكيد|أكيد|ايوه/i;
-const NO = /\b(no|nope|wait|hold on|change|actually|instead|cancel|don'?t|not yet|remove|add)\b|لا/i;
+const NO = /\b(no(?! problem)|nope|not|cannot|wait|hold on|change|actually|instead|cancel|remove|add|but|make it|what|how|also|can i)\b|n['’]t\b|\bdont\b|لا/i;
 
 export const saidYes = (text: string | null) => !!text && YES.test(text) && !NO.test(text);
 
@@ -74,11 +74,15 @@ export class BridgeService {
 
     for (const f of INJECTED) delete args[f];
     if (name === "find_customer") { args.phone = `+${session.dialCode}${session.phone}`; injected.push("phone"); }
+    if (session.orderId && (name === "quote_order" || name === "place_order")) return deny("ORDER_ALREADY_PLACED", "This call's order is already placed and the branch has it. Tell the caller; a new order needs a new call.");
     if (name === "get_last_orders") {
       if (!session.customerId) return deny("CALLER_NOT_IDENTIFIED", "Only the verified caller's own orders can be read.");
       args.customer_id = session.customerId; injected.push("customer_id");
     }
     if (name === "quote_order") {
+      // No quote means nothing to place, so this check covers place_order too.
+      const who = await this.call(client, session, "find_customer", {});
+      if (who.ok && who.result.customer?.is_blacklisted) return deny("CUSTOMER_BLACKLISTED", "This customer can't order by phone. A team member from the branch will call them back.");
       if (session.customerId) { args.customer_id = session.customerId; injected.push("customer_id"); }
       args.session_id = session.id; injected.push("session_id");
     }
@@ -92,8 +96,10 @@ export class BridgeService {
 
     const res = await client.callTool({ name, arguments: args });
     const text = (res.content as { type: string; text?: string }[]).find((c) => c.type === "text")?.text ?? "{}";
-    const result = JSON.parse(text);
     const ok = !res.isError;
+    let result: any;
+    // The MCP SDK reports an unknown tool or bad arguments as plain text.
+    try { result = JSON.parse(text); } catch { result = { error: "INVALID_ARGUMENTS", message: text }; }
 
     if (ok && name === "find_customer" && result.status === "FOUND") session.customerId = result.customer.id;
     if (ok && name === "quote_order") { session.quoteId = result.quote_id; session.quotedTurn = session.turns; }
