@@ -25,6 +25,11 @@ The call flow:
 // Some models write the caller's answer after their own question; drop it.
 const ASKED = /(shall i place (?:it|that|the order)\?)[\s\S]*/i;
 
+// The model may say an order went through only when one did.
+const CLAIMS_PLACED = /\border number\b.*\d|\border #?\d{3,}\b.*\b(in|placed|confirmed)\b|\bhas it now\b|\b(order|it)(?:['’]s| is| has been) (?:now )?(?:in|placed|confirmed)(?=[\s.,!]*(?:$|[.,!]|and\b))|\bi(?:['’]ve| have) placed\b/i;
+const NOT_A_CLAIM = /n['’]t\b|\b(not|nothing|once|after|before|until|when|if|last|previous)\b/i;
+export const claimsPlaced = (reply: string) => reply.split(/(?<=[.!?])\s+/).some((x) => !x.endsWith("?") && CLAIMS_PLACED.test(x) && !NOT_A_CLAIM.test(x));
+
 const describe = (items: { name: string; quantity: number; options: { name: string }[] }[]) =>
   items.map((i) => `${i.quantity > 1 ? `${i.quantity} ` : ""}${i.name.toLowerCase()}${i.options.length ? ` with ${i.options.map((o) => o.name.toLowerCase()).join(" and ")}` : ""}`).join(", ");
 
@@ -108,7 +113,8 @@ export class AgentService {
     for (let step = 0; step < 6; step++) {
       const msg = await complete([{ role: "system", content: SYSTEM }, ...messages], tools);
       if (process.env.LOG_LLM) console.log(`llm ${msg.model} tokens=${msg.usage}`);
-      const content = msg.tool_calls?.length ? msg.content : msg.content?.replace(ASKED, "$1");
+      let content = msg.tool_calls?.length ? msg.content : msg.content?.replace(ASKED, "$1");
+      if (content && !msg.tool_calls?.length && !session.orderId && claimsPlaced(content)) content = "Sorry, I can't confirm that order yet. Shall I price it again and read the total back?";
       messages.push({ role: "assistant", content: content ?? null, ...(msg.tool_calls?.length && { tool_calls: msg.tool_calls }) });
       if (!msg.tool_calls?.length) { reply = (content ?? "").trim(); break; }
       for (const tc of msg.tool_calls) {
