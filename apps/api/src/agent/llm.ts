@@ -47,6 +47,7 @@ async function once(p: Provider, messages: Msg[], tools: LlmTool[]) {
         ...(p.model.startsWith("openai/gpt-oss") && { reasoning_effort: "low" }),
         ...(p.model.startsWith("qwen/") && { reasoning_effort: "none" }),
       }),
+    signal: AbortSignal.timeout(15000),
   });
   const left = res.headers.get("x-ratelimit-remaining-tokens");
   if (left !== null) { p.remaining = Number(left); p.resetAt = Date.now() + seconds(res.headers.get("x-ratelimit-reset-tokens")); }
@@ -70,7 +71,6 @@ export async function complete(messages: Msg[], tools: LlmTool[]) {
         return await once(p, messages, tools);
       } catch (e) {
         last = e;
-        if (!(e instanceof LlmError) || ![400, 401, 402, 403, 404, 408, 413, 422, 429, 500, 502, 503].includes(e.status)) throw e;
       }
     }
     // Every model is over its per-minute budget: wait for the soonest reset

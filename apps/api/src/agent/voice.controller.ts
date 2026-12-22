@@ -9,7 +9,8 @@ import { AgentService } from "./agent.service";
 import { BridgeService } from "./bridge.service";
 import { speak, transcribe } from "./speech";
 
-// Best-effort per-instance limiter; the real cap is the per-call turn limit.
+// Best-effort per-instance limiter; the caps that hold across instances are
+// the per-call turn limit and the daily call count.
 const calls = new Map<string, number[]>();
 function limit(ip: string) {
   const now = Date.now();
@@ -40,19 +41,27 @@ export class VoiceController {
   async start(@Body() body: { phone?: string }, @Req() req: Request) {
     const phone = normalisePhone(body.phone ?? "");
     limit(ipOf(req));
+    const today = await this.db.callSession.count({ where: { createdAt: { gte: new Date(Date.now() - 24 * 3600_000) } } });
+    if (today >= config.maxCallsPerDay) throw new HttpException({ message: "The demo has taken all its calls for today. Please try again tomorrow." }, 429);
     const session = await this.db.callSession.create({ data: { id: randomBytes(12).toString("hex"), phone, ip: ipOf(req) } });
-    const r = await this.agent.start(session);
+    const r = await this.agent.start(session).catch((e: Error) => {
+      console.error("start failed", e.message);
+      throw new HttpException({ message: "The line is busy. Please start the call again." }, 503);
+    });
     return { session_id: session.id, reply: r.reply, audio_url: `/voice/speech/${session.id}/0`, events: r.events, order_id: r.orderId, ended: r.ended };
   }
 
   @Post("voice/turn")
-  @UseInterceptors(FileInterceptor("audio", { limits: { fileSize: 3_000_000 } }))
+  @UseInterceptors(FileInterceptor("audio", { limits: { fileSize: 1_000_000 } }))
   async turn(@Body() body: { session_id?: string; text?: string }, @UploadedFile() audio?: Express.Multer.File) {
     const session = await this.db.callSession.findUnique({ where: { id: body.session_id ?? "" } });
     if (!session) throw new HttpException({ message: "Call not found. Start a new call." }, 404);
     if (session.turns >= config.maxTurnsPerCall) throw new HttpException({ message: "This demo call is over its turn limit. Start a new call." }, 429);
     if (session.orderId && session.turns > (session.quotedTurn ?? 0) + 3) throw new HttpException({ message: "This call already placed its order." }, 409);
-    const text = audio?.buffer?.length ? await transcribe(audio.buffer, audio.mimetype) : String(body.text ?? "").slice(0, 500).trim();
+    const text = audio?.buffer?.length ? await transcribe(audio.buffer, audio.mimetype).catch((e: Error) => {
+      console.error("transcription failed", e.message);
+      throw new HttpException({ message: "I couldn't hear that. Please try again or type it." }, 502);
+    }) : String(body.text ?? "").slice(0, 500).trim();
     if (!text) return { transcript: "", reply: null, audio_url: null, events: [], order_id: session.orderId, ended: false };
     const r = await this.agent.turn(session, text);
     const index = (session.replies as string[]).length - 1;
@@ -81,7 +90,8 @@ export class VoiceController {
   }
 
   // Server tools for an external voice platform (ElevenLabs, Vapi, a SIP
-  // gateway...): one endpoint per tool, with the same guardrails.
+  // gateway...): one endpoint per tool, with the same guardrails. Placing is
+  // always refused here until the caller's transcript is passed in too.
   @Post("tools/:name")
   async tool(@Param("name") name: string, @Headers("x-session-id") sid: string, @Body() args: Record<string, unknown>) {
     const session = await this.db.callSession.findUnique({ where: { id: sid ?? "" } });
