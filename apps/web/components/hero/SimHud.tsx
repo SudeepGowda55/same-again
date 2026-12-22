@@ -7,7 +7,7 @@ const STEPS = [
   { until: 1.8, line: 0, tool: "find_customer · get_last_orders" },
   { until: 3.6, line: 1, tool: "get_menu" },
   { until: 5.6, line: 2, tool: "quote_order → /orders_calculator" },
-  { until: 6.8, line: 3, tool: "bridge: clear yes after the read-back" },
+  { until: 6.8, line: 3, tool: "bridge: clear yes right after the quote" },
   { until: 99, line: 4, tool: "place_order → POST /orders" },
 ];
 
