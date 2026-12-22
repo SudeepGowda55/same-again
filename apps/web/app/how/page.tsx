@@ -7,10 +7,10 @@ import { SITE } from "@/lib/site";
 
 const NODES = [
   { id: "browser", x: 40, y: 40, w: 200, label: "Browser", sub: "Next.js call page", body: "Records the caller with MediaRecorder and simple level-based turn taking, plays the agent's streamed MP3, and shows the transcript, the quote and every tool call. Typed replies and speechSynthesis are fallbacks." },
-  { id: "voice", x: 300, y: 40, w: 220, label: "Voice loop", sub: "Deepgram · Groq LLM · Fish Audio", body: "Deepgram Nova-3 turns each turn into text (keyterms for the menu words; Groq Whisper is the backup). A Groq model with tool calling (gpt-oss-20b, rotating to gpt-oss-120b and qwen when a free-tier minute budget runs out, then Kimi K3.1 on Amazon Bedrock) decides the reply. Fish Audio's s2.1 model speaks it, streamed to the browser." },
-  { id: "bridge", x: 300, y: 170, w: 220, label: "agent-bridge", sub: "NestJS · MCP client", body: "The only path from the model to Foodics. It removes phone, customer_id and session_id from the tool schemas the model sees and injects them from the verified session. It refuses place_order unless the quote is the newest, was read back in the previous turn, and the caller's next words were a clear yes." },
-  { id: "mcp", x: 580, y: 170, w: 210, label: "foodics-mcp", sub: "MCP server · 5 tools", body: "find_customer, get_last_orders, get_menu, quote_order and place_order, with zod schemas. Served over Streamable HTTP at /mcp and stdio for any MCP client; the bridge runs it in-process." },
-  { id: "api", x: 580, y: 300, w: 210, label: "Foodics API v5", sub: "FOODICS_BASE_URL", body: "In this demo, a NestJS + Postgres mock shaped like the documented endpoints: /whoami, /settings, /branches, /products, /customers, /orders, /orders_calculator. Point FOODICS_BASE_URL and FOODICS_TOKEN at the real API to swap it." },
+  { id: "voice", x: 300, y: 40, w: 220, label: "Voice loop", sub: "Deepgram · Groq · Fish Audio", body: "Deepgram Nova-3 turns each turn into text (keyterms for the menu words; Groq Whisper is the backup). A Groq model with tool calling (gpt-oss-20b, rotating to gpt-oss-120b and qwen when a free-tier minute budget runs out, then Kimi K3.1 on Amazon Bedrock) decides the reply. Fish Audio's s2.1 model speaks it, streamed to the browser." },
+  { id: "bridge", x: 300, y: 170, w: 220, label: "agent-bridge", sub: "NestJS · MCP client", body: "The only path from the voice agent's model to the POS API. It removes phone, customer_id and session_id from the tool schemas the model sees and injects them from the verified session. It refuses place_order unless the quote is the newest, was priced in the turn just before, and the caller's next words were a clear yes." },
+  { id: "mcp", x: 580, y: 170, w: 210, label: "same-again-mcp", sub: "MCP server · 5 tools", body: "find_customer, get_last_orders, get_menu, quote_order and place_order, with zod schemas. Served over Streamable HTTP at /mcp and stdio for any MCP client; the bridge runs it in-process." },
+  { id: "api", x: 580, y: 300, w: 210, label: "Foodics API v5", sub: "FOODICS_BASE_URL", body: "In this demo, a NestJS + Postgres mock shaped like the documented endpoints: /whoami, /settings, /branches, /products, /customers, /orders, /orders_calculator. FOODICS_BASE_URL is designed to point at the Foodics sandbox; that is not yet tested (it needs extra includes, OAuth and real branch ids)." },
   { id: "cashier", x: 40, y: 300, w: 200, label: "Cashier screen", sub: "polls GET /orders", body: "The branch's view. New pending orders drop onto the rail within two seconds, with items, modifiers, the VAT-inclusive total and the caller." },
 ];
 const EDGES = [["browser", "voice"], ["voice", "bridge"], ["bridge", "mcp"], ["mcp", "api"], ["api", "cashier"]];
@@ -19,9 +19,10 @@ const GUARDS = [
   ["The model never chooses who is calling", "find_customer always uses the session's caller ID; get_last_orders only reads that customer's orders."],
   ["Prices never come from the model", "quote_order fills unit prices from the menu and asks /orders_calculator for the totals."],
   ["Nothing changes at the last step", "place_order takes only a quote_id; the stored /orders body is what gets posted."],
-  ["A yes must follow the read-back", "Newest quote only, read back in the previous turn, and the caller's next words must be a clear yes. Any other turn makes the quote stale."],
+  ["A yes must come right after the quote", "Newest quote only, priced in the turn just before, and the caller's next words must be a clear yes. Any other turn makes the quote stale."],
   ["Retries can't double-order", "The order UUID is fixed per quote. A retry hits Foodics' 422 “Duplicate ID.” and returns the existing order."],
-  ["Foodics' Call Center test cases", "Phone lookup before anything else, blacklisted customers routed to staff, branches that don't receive online orders refused with an alternative, inactive items explained."],
+  ["Blacklisted callers can't order", "The bridge refuses to price an order for a blacklisted customer; staff call them back. This and looking the caller up by phone first are test cases in Foodics' Call Center guide."],
+  ["Closed branches and missing items", "This demo's own checks: branches that don't receive online orders are refused with an alternative, and inactive items are explained. New callers are not saved as customers yet."],
 ];
 
 const DOCS = [
@@ -82,7 +83,7 @@ export default function How() {
       <section className="mx-auto max-w-[1200px] px-6 py-24">
         <span className="eyebrow-dot text-[var(--color-saffron)]">asked live, just now</span>
         <h2 className="mt-3 font-[family-name:var(--font-display)] text-4xl md:text-5xl">The MCP server&apos;s own tool list</h2>
-        <p className="mt-3 max-w-2xl text-[rgba(255,227,234,0.75)]">This page sent <code className="font-[family-name:var(--font-ticket)] text-[var(--color-saffron)]">tools/list</code> to <code className="font-[family-name:var(--font-ticket)]">/api/mcp</code> when it loaded. Point Claude Desktop or any MCP client at the same URL.</p>
+        <p className="mt-3 max-w-2xl text-[rgba(255,227,234,0.75)]">This page sent <code className="font-[family-name:var(--font-ticket)] text-[var(--color-saffron)]">tools/list</code> to <code className="font-[family-name:var(--font-ticket)]">/api/mcp</code> when it loaded. Point Claude Desktop or any MCP client at the same URL. The raw MCP endpoint is open because the data is fake; the caller and yes checks live in the bridge, which the voice agent goes through.</p>
         <div className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {!tools && !toolErr && <p className="text-[rgba(255,227,234,0.6)]">asking the server…</p>}
           {toolErr && <p className="text-[var(--color-chilli)]">The MCP endpoint didn&apos;t answer. Try reloading.</p>}
@@ -108,19 +109,19 @@ export default function How() {
             <div key={t} className="panel p-5"><h3 className="font-[family-name:var(--font-display)] text-xl">{t}</h3><p className="mt-2 text-sm leading-relaxed text-[rgba(255,227,234,0.75)]">{b}</p></div>
           ))}
         </div>
-        <div className="mt-14 grid gap-8 md:grid-cols-2">
+        <div className="mt-14 grid grid-cols-1 gap-8 md:grid-cols-2">
           <div>
             <h3 className="font-[family-name:var(--font-display)] text-2xl">Public docs it follows</h3>
             <ul className="mt-3 space-y-2">{DOCS.map(([t, u]) => <li key={u}><a className="underline decoration-[var(--color-saffron)] underline-offset-4 hover:text-white" href={u} target="_blank" rel="noreferrer">{t}</a></li>)}</ul>
           </div>
           <div>
             <h3 className="font-[family-name:var(--font-display)] text-2xl">Use the MCP server yourself</h3>
-            <pre className="ticket mt-3 overflow-x-auto p-4 text-xs">{`{ "mcpServers": { "foodics": {
+            <pre className="ticket mt-3 overflow-x-auto p-4 text-xs">{`{ "mcpServers": { "same-again": {
   "command": "npx", "args": ["tsx", "src/mcp/stdio.ts"],
   "cwd": "same-again/apps/api",
-  "env": { "FOODICS_BASE_URL": "https://api-sandbox.foodics.com/v5",
-           "FOODICS_TOKEN": "<your sandbox token>" } } } }`}</pre>
-            <p className="mt-2 text-xs text-[rgba(255,227,234,0.55)]">Source: <a className="underline" href={SITE.repo} target="_blank" rel="noreferrer">{SITE.repo.replace("https://", "")}</a></p>
+  "env": { "FOODICS_BASE_URL": "http://localhost:8791/v5",
+           "FOODICS_TOKEN": "demo-token-not-a-real-foodics-token" } } } }`}</pre>
+            <p className="mt-2 text-xs text-[rgba(255,227,234,0.55)]">This runs against the local mock. It is designed to point at the Foodics sandbox, but not yet tested against it. Source: <a className="underline" href={SITE.repo} target="_blank" rel="noreferrer">{SITE.repo.replace("https://", "")}</a></p>
           </div>
         </div>
       </section>

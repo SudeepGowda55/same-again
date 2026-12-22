@@ -6,7 +6,7 @@ import { TLink } from "@/components/TLink";
 
 const REAL = [
   ["Speech in, speech out", "Deepgram Nova-3 turns the caller's audio into text (Groq Whisper as backup); Fish Audio speaks the reply. Every call on this site is live."],
-  ["A real MCP server", "foodics-mcp exposes five tools over Streamable HTTP and stdio. The voice agent uses the same server in-process."],
+  ["A real MCP server", "same-again-mcp exposes five tools over Streamable HTTP and stdio. The voice agent uses the same server in-process."],
   ["Guardrails in code", "Caller identity is injected, quotes lock items and prices, and a place needs a clear yes in the very next turn."],
   ["Foodics' own rules", "UUIDv4 order ids, the 422 “Duplicate ID.” error, tax-inclusive calculator totals and the Call Center lookup order."],
 ];

@@ -27,7 +27,7 @@ export function ReceiptScrub() {
     <section ref={ref} className="mx-auto grid max-w-[1200px] items-center gap-12 px-6 py-32 md:grid-cols-[1fr_420px]">
       <div>
         <span className="eyebrow-dot text-[var(--color-saffron)]">the read-back</span>
-        <h2 className="mt-4 font-[family-name:var(--font-display)] text-5xl leading-[1.02] md:text-6xl">The total the caller hears is the total Foodics computed.</h2>
+        <h2 className="mt-4 font-[family-name:var(--font-display)] text-5xl leading-[1.02] md:text-6xl">The total the caller hears is the total the calculator returned.</h2>
         <p className="mt-6 max-w-xl text-lg leading-relaxed text-[rgba(255,227,234,0.78)]">
           Saudi menu prices include 15% VAT, so the tax inside {total.toFixed(2)} SAR is {total.toFixed(2)} − {total.toFixed(2)} ÷ 1.15 = {vat.toFixed(2)}. The agent doesn&apos;t do that sum. It reads the number the calculator returned, and the same stored body is what gets posted to /orders.
         </p>
