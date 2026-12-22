@@ -1,6 +1,6 @@
 // Thin HTTP client for the Foodics API v5. The base URL is an environment
-// variable, so the mock can be swapped for the real API (sandbox or
-// production) without code changes.
+// variable, designed to point at the Foodics sandbox; not yet tested against it
+// (it needs extra includes, OAuth and real branch ids).
 export class FoodicsError extends Error {
   constructor(public status: number, public body: { message?: string; errors?: Record<string, string[]> }) {
     super(body?.message ?? `Foodics API ${status}`);

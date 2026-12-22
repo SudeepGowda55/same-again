@@ -1,4 +1,4 @@
-// foodics-mcp: an MCP server with five tools over the Foodics API v5 for a
+// same-again-mcp: an MCP server with five tools over the Foodics API v5 for a
 // phone-ordering agent. It can run over stdio (src/mcp/stdio.ts), over
 // Streamable HTTP (/mcp) or in-process for the agent bridge.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -41,7 +41,7 @@ const itemSchema = z.object({
 });
 
 export function createFoodicsMcpServer(api: FoodicsClient, quotes: QuoteStore) {
-  const server = new McpServer({ name: "foodics-mcp", version: "0.1.0" });
+  const server = new McpServer({ name: "same-again-mcp", version: "0.1.0" });
 
   const menu = async () => api.get<ApiProduct[]>("/products?include=modifiers&per_page=200");
   const branches = async () => api.get<ApiBranch[]>("/branches");
@@ -59,7 +59,7 @@ export function createFoodicsMcpServer(api: FoodicsClient, quotes: QuoteStore) {
   server.registerTool("get_last_orders", {
     title: "Recent orders",
     description: "A compact summary of a customer's most recent orders, newest first (GET /orders?filter[customer_id]=).",
-    inputSchema: { customer_id: z.string(), limit: z.number().int().min(1).max(10).default(3) },
+    inputSchema: { customer_id: z.string().min(1), limit: z.number().int().min(1).max(10).default(3) },
   }, async ({ customer_id, limit }) => {
     const orders = await api.get<any[]>(`/orders?filter[customer_id]=${encodeURIComponent(customer_id)}&include=branch&per_page=${limit}`);
     return ok({
