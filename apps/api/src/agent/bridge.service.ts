@@ -89,7 +89,13 @@ export class BridgeService {
     }
     if (name === "place_order") {
       if (!session.quoteId || args.quote_id !== session.quoteId) return deny("NOT_THE_LATEST_QUOTE", "Only the most recent quote read to the caller can be placed. Quote again if the cart changed.");
-      if (session.quotedTurn === null || session.turns <= session.quotedTurn) return deny("TOTAL_NOT_READ_BACK", "Read the total back and wait for the caller's answer before placing.");
+      if (session.quotedTurn === null) {
+        // The answer to this total was not heard (voice.controller): read it again, and the next yes counts.
+        const quote = await this.db.quote.findUniqueOrThrow({ where: { id: session.quoteId } });
+        session.quotedTurn = session.turns;
+        return deny("ANSWER_NOT_HEARD", `The caller's first answer to the total was not heard, so ask again. Read back exactly these items and this total, then ask "Shall I place it?": ${JSON.stringify(quote.summary)}`);
+      }
+      if (session.turns <= session.quotedTurn) return deny("TOTAL_NOT_READ_BACK", "Read the total back and wait for the caller's answer before placing.");
       if (session.turns > session.quotedTurn + 1) return deny("QUOTE_IS_STALE", "The caller spoke again after hearing the total. Quote again and read the new total back.");
       if (!saidYes(session.lastUserText)) return deny("NO_CLEAR_YES", "The caller's last words were not a clear yes to the total. Ask again.");
       args.caller_confirmed = true;

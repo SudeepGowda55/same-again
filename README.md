@@ -30,7 +30,7 @@ Browser (Next.js)  ── mic audio ──►  voice loop: Deepgram Nova-3 → G
                                           ▼
                                 agent-bridge (NestJS, MCP client)
                                   · injects phone / customer_id / session_id
-                                  · place_order only on the newest quote, priced last turn, followed by a clear yes
+                                  · place_order only on the newest quote, read back last turn, followed by a clear yes
                                           │  MCP (in-process; also /mcp over Streamable HTTP and stdio)
                                           ▼
                                 same-again-mcp (5 tools, zod schemas)
@@ -54,7 +54,7 @@ Cashier screen (Next.js) ── polls GET /orders every 2 s ──┘
 - **Identity is not the model's to choose.** `find_customer` always uses the session's caller ID; `get_last_orders` only reads that customer.
 - **Prices never come from the model.** `quote_order` fills unit prices from the menu and asks `/orders_calculator` for totals; the agent reads the total from the quote.
 - **Nothing changes at the last step.** `place_order` takes only a `quote_id`. The exact `/orders` body was stored when the quote was made.
-- **A yes must come right after the quote.** Only the newest quote, priced in the turn just before, and the caller's next words must be a clear yes. Any other turn makes the quote stale.
+- **A yes must come right after the quote.** Only the newest quote, read back in the turn just before, and the caller's next words must be a clear yes. Any other turn makes the quote stale; if the caller's answer can't be heard, the total is read back again.
 - **Retries can't double-order.** The order UUIDv4 is generated once per quote. A retry hits Foodics' documented `422 {"errors":{"id":["Duplicate ID."]}}` and returns the existing order.
 - **Blacklisted callers can't order.** The bridge refuses to price an order for a blacklisted customer. This and phone lookup first are test cases in the Call Center guide.
 - **This demo's own checks.** Branches with `receives_online_orders: false` are refused with an alternative, and inactive items are explained. New callers are not saved as customers yet.

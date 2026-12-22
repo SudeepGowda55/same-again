@@ -28,7 +28,7 @@ const CHAPTERS = [
   {
     tag: "place_order",
     title: "Only a clear yes prints it.",
-    body: "place_order takes a quote id, not items, so nothing can change at the last step. The bridge checks it's the newest quote, priced in the turn just before, and that the caller's next words were a yes. Retries reuse the order UUID, and Foodics' “Duplicate ID.” rule blocks a second order.",
+    body: "place_order takes a quote id, not items, so nothing can change at the last step. The bridge checks it's the newest quote, read back in the turn just before, and that the caller's next words were a yes. Retries reuse the order UUID, and Foodics' “Duplicate ID.” rule blocks a second order.",
   },
 ];
 

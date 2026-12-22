@@ -58,11 +58,20 @@ export class VoiceController {
     if (!session) throw new HttpException({ message: "Call not found. Start a new call." }, 404);
     if (session.turns >= config.maxTurnsPerCall) throw new HttpException({ message: "This demo call is over its turn limit. Start a new call." }, 429);
     if (session.orderId && session.turns > (session.quotedTurn ?? 0) + 3) throw new HttpException({ message: "This call already placed its order." }, 409);
-    const text = audio?.buffer?.length ? await transcribe(audio.buffer, audio.mimetype).catch((e: Error) => {
+    // The caller may have asked for a change we didn't hear, so the turn still
+    // counts, and clearing quotedTurn makes the bridge have the total read again.
+    const unheard = async () => {
+      if (audio && !session.orderId) await this.db.callSession.update({ where: { id: session.id }, data: { turns: { increment: 1 }, lastUserText: null, ...(session.turns === session.quotedTurn && { quotedTurn: null }) } });
+    };
+    const text = audio?.buffer?.length ? await transcribe(audio.buffer, audio.mimetype).catch(async (e: Error) => {
       console.error("transcription failed", e.message);
+      await unheard();
       throw new HttpException({ message: "I couldn't hear that. Please try again or type it." }, 502);
     }) : String(body.text ?? "").slice(0, 500).trim();
-    if (!text) return { transcript: "", reply: null, audio_url: null, events: [], order_id: session.orderId, ended: false };
+    if (!text) {
+      await unheard();
+      return { transcript: "", reply: null, audio_url: null, events: [], order_id: session.orderId, ended: false };
+    }
     const r = await this.agent.turn(session, text);
     const index = (session.replies as string[]).length - 1;
     return { transcript: text, reply: r.reply, audio_url: `/voice/speech/${session.id}/${index}`, events: r.events, order_id: r.orderId, ended: r.ended };
