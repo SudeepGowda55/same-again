@@ -100,7 +100,7 @@ model Quote {
   id        String    @id
   sessionId String
   branchId  String
-  orderId   String // UUIDv4 generated once per quote and reused on every retry
+  orderId   String // UUIDv4 generated once per call; every re-quote and retry reuses it
   request   Json // the exact /orders body that place_order will send
   summary   Json
   total     Float

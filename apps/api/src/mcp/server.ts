@@ -29,7 +29,24 @@ type ApiProduct = {
   id: string; name: string; price: number; is_active: boolean; category: { name: string };
   modifiers: { name: string; options: { id: string; name: string; price: number }[] }[];
 };
+type ApiOrder = {
+  id: string; reference: string; total_price: number; kitchen_notes: string | null; branch: { id: string; name: string };
+  products: { quantity: number; product: { id: string; name: string }; options: { quantity: number; modifier_option: { id: string; name: string } }[] }[];
+};
 type ApiBranch = { id: string; name: string; receives_online_orders: boolean };
+
+const alreadyPlaced = (o: ApiOrder) => {
+  const items = o.products.map((p) => `${p.quantity} ${p.product.name}${p.options.map((x) => ` + ${x.quantity} ${x.modifier_option.name}`).join("")}`).join(", ");
+  return fail("ORDER_ALREADY_PLACED", `This call's order is already placed: number ${o.reference}, ${items}, total ${o.total_price}. Nothing else was ordered. Tell the caller; a new order needs a new call.`, { order_id: o.id, reference: o.reference, branch: o.branch.name, total: o.total_price });
+};
+
+// Is this order the quoted cart? Compares branch, notes, items and options, not
+// only the total: a swap can cost the same.
+const isQuoted = (o: ApiOrder, request: any) => {
+  const key = (branch: string, notes: string | null | undefined, lines: string[]) => JSON.stringify([branch, notes || null, lines.sort()]);
+  return key(o.branch.id, o.kitchen_notes, o.products.map((p) => `${p.quantity} ${p.product.id} ${p.options.map((x) => `${x.quantity} ${x.modifier_option.id}`).sort()}`))
+    === key(request.branch_id, request.kitchen_notes, request.products.map((p: any) => `${p.quantity} ${p.product_id} ${p.options.map((x: any) => `${x.quantity} ${x.modifier_option_id}`).sort()}`));
+};
 
 const itemSchema = z.object({
   product_id: z.string().describe("product_id from get_menu"),
@@ -108,10 +125,10 @@ export function createFoodicsMcpServer(api: FoodicsClient, quotes: QuoteStore) {
     // created, so ask Foodics about that order before pricing another one.
     const prev = previous_quote_id ? await quotes.get(previous_quote_id) : null;
     if (prev) {
-      const placed = await api.get<any>(`/orders/${prev.orderId}?include=branch`).catch((e) => (e instanceof FoodicsError && e.status === 404 ? null : undefined));
+      const placed = await api.get<ApiOrder>(`/orders/${prev.orderId}?include=branch`).catch((e) => (e instanceof FoodicsError && e.status === 404 ? null : undefined));
       if (placed?.id) {
         await quotes.markPlaced(prev.id);
-        return fail("ORDER_ALREADY_PLACED", `This call's order is already placed: number ${placed.reference}, total ${placed.total_price}. Tell the caller; a new order needs a new call.`, { order_id: placed.id, reference: placed.reference, branch: placed.branch?.name, total: placed.total_price });
+        return alreadyPlaced(placed);
       }
       if (placed !== null) return fail("ORDER_STATUS_UNKNOWN", "Can't check whether this call's earlier order went through, so a new one can't be priced yet. Tell the caller you are still checking and ask them to hold on.");
     }
@@ -138,7 +155,9 @@ export function createFoodicsMcpServer(api: FoodicsClient, quotes: QuoteStore) {
       lines.push({ product_id: p.id, name: p.name, quantity: item.quantity, unit_price: p.price, options });
     }
 
-    const orderId = randomUUID();
+    // An earlier POST can still land after a 404 above, so every quote in a call
+    // keeps the first one's order id: Foodics accepts an id only once.
+    const orderId = prev?.orderId ?? randomUUID();
     const products = lines.map(({ name, options, ...l }) => ({ ...l, options: options.map(({ name: _n, ...o }) => o) }));
     const priced = await api.post<any>("/orders_calculator", { id: orderId, type: 2, branch_id, products });
     const summary = {
@@ -173,14 +192,16 @@ export function createFoodicsMcpServer(api: FoodicsClient, quotes: QuoteStore) {
       } catch (e) {
         if (!(e instanceof FoodicsError) || e.status >= 500) continue;
         // Foodics rejects a reused order UUID with 422 "Duplicate ID.", so a
-        // retry of the same quote can never create a second order.
+        // call can never create a second order. The one that exists may be an
+        // earlier quote's cart whose request arrived late.
         if (e.status === 422 && e.body.errors?.id?.includes("Duplicate ID.")) {
           order = await api.get(`/orders/${q.orderId}?include=branch`).catch(() => null);
           if (!order?.id) break;
+          if (!isQuoted(order, q.request)) return alreadyPlaced(order);
           await quotes.markPlaced(q.id);
           return ok({ status: "ALREADY_PLACED", order_id: order.id, reference: order.reference, branch: order.branch?.name, total: order.total_price });
         }
-        // Only a first-try rejection proves nothing was created.
+        // Only a first-try rejection proves this cart was not created.
         if (attempt === 0) return fail("FOODICS_REJECTED", e.message, { errors: e.body.errors });
       }
     }

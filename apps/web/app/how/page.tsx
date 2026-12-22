@@ -20,7 +20,7 @@ const GUARDS = [
   ["Prices never come from the model", "quote_order fills unit prices from the menu and asks /orders_calculator for the totals."],
   ["Nothing changes at the last step", "place_order takes only a quote_id; the stored /orders body is what gets posted."],
   ["A yes must come right after the quote", "Newest quote only, read back in the turn just before, and the caller's next words must be a clear yes. Any other turn makes the quote stale; if the answer can't be heard, the total is read back again."],
-  ["Retries can't double-order", "The order UUID is fixed per quote. A retry hits Foodics' 422 “Duplicate ID.” and returns the existing order."],
+  ["Retries can't double-order", "The order UUID is fixed per call, even when the cart is quoted again. A retry hits Foodics' 422 “Duplicate ID.” and returns the existing order."],
   ["Blacklisted callers can't order", "The bridge refuses to price an order for a blacklisted customer; staff call them back. This and looking the caller up by phone first are test cases in Foodics' Call Center guide."],
   ["Closed branches and missing items", "This demo's own checks: branches that don't receive online orders are refused with an alternative, and inactive items are explained. New callers are not saved as customers yet."],
 ];
