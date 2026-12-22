@@ -57,11 +57,12 @@ export class VoiceController {
     const session = await this.db.callSession.findUnique({ where: { id: body.session_id ?? "" } });
     if (!session) throw new HttpException({ message: "Call not found. Start a new call." }, 404);
     if (session.turns >= config.maxTurnsPerCall) throw new HttpException({ message: "This demo call is over its turn limit. Start a new call." }, 429);
-    if (session.orderId && session.turns > (session.quotedTurn ?? 0) + 3) throw new HttpException({ message: "This call already placed its order." }, 409);
+    if (session.orderId && session.turns > Math.abs(session.quotedTurn ?? 0) + 3) throw new HttpException({ message: "This call already placed its order." }, 409);
     // The caller may have asked for a change we didn't hear, so the turn still
-    // counts, and clearing quotedTurn makes the bridge have the total read again.
+    // counts. A negative quotedTurn is the turn whose answer to the total was
+    // unheard; the bridge has the total read again only on the very next turn.
     const unheard = async () => {
-      if (audio && !session.orderId) await this.db.callSession.update({ where: { id: session.id }, data: { turns: { increment: 1 }, lastUserText: null, ...(session.turns === session.quotedTurn && { quotedTurn: null }) } });
+      if (audio && !session.orderId) await this.db.callSession.update({ where: { id: session.id }, data: { turns: { increment: 1 }, lastUserText: null, ...(session.turns === Math.abs(session.quotedTurn ?? NaN) && { quotedTurn: -(session.turns + 1) }) } });
     };
     const text = audio?.buffer?.length ? await transcribe(audio.buffer, audio.mimetype).catch(async (e: Error) => {
       console.error("transcription failed", e.message);
