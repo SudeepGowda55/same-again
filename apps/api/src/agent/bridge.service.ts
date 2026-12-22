@@ -98,8 +98,8 @@ export class BridgeService {
     const text = (res.content as { type: string; text?: string }[]).find((c) => c.type === "text")?.text ?? "{}";
     const ok = !res.isError;
     let result: any;
-    // The MCP SDK reports an unknown tool or bad arguments as plain text.
-    try { result = JSON.parse(text); } catch { result = { error: "INVALID_ARGUMENTS", message: text }; }
+    // The MCP SDK reports an unknown tool, bad arguments (-32602) or a crash as plain text.
+    try { result = JSON.parse(text); } catch { result = { error: text.startsWith("MCP error -32602") ? "INVALID_ARGUMENTS" : "TOOL_FAILED", message: text }; }
 
     if (ok && name === "find_customer" && result.status === "FOUND") session.customerId = result.customer.id;
     if (ok && name === "quote_order") { session.quoteId = result.quote_id; session.quotedTurn = session.turns; }

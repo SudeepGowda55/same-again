@@ -48,6 +48,7 @@ export class AgentService {
       const events: ToolEvent[] = [];
       const run = async (tool: string, args: Record<string, unknown>) => {
         const ev = await this.bridge.call(client, session, tool, args);
+        if (!ev.ok) throw new Error(`${tool}: ${ev.result.message}`);
         const id = `pre_${randomUUID().slice(0, 8)}`;
         messages.push({ role: "assistant", content: null, tool_calls: [{ id, type: "function", function: { name: tool, arguments: JSON.stringify(args) } }] });
         messages.push({ role: "tool", tool_call_id: id, content: forModel(ev) });
