@@ -101,8 +101,20 @@ export function createFoodicsMcpServer(api: FoodicsClient, quotes: QuoteStore) {
       kitchen_notes: z.string().max(200).optional(),
       customer_id: z.string().optional(),
       session_id: z.string().default("mcp"),
+      previous_quote_id: z.string().optional().describe("the quote this one replaces; refused if that one was already placed"),
     },
-  }, async ({ branch_id, items, kitchen_notes, customer_id, session_id }) => {
+  }, async ({ branch_id, items, kitchen_notes, customer_id, session_id, previous_quote_id }) => {
+    // The reply to an earlier place_order can be lost after the order was
+    // created, so ask Foodics about that order before pricing another one.
+    const prev = previous_quote_id ? await quotes.get(previous_quote_id) : null;
+    if (prev) {
+      const placed = await api.get<any>(`/orders/${prev.orderId}?include=branch`).catch((e) => (e instanceof FoodicsError && e.status === 404 ? null : undefined));
+      if (placed?.id) {
+        await quotes.markPlaced(prev.id);
+        return fail("ORDER_ALREADY_PLACED", `This call's order is already placed: number ${placed.reference}, total ${placed.total_price}. Tell the caller; a new order needs a new call.`, { order_id: placed.id, reference: placed.reference, branch: placed.branch?.name, total: placed.total_price });
+      }
+      if (placed !== null) return fail("ORDER_STATUS_UNKNOWN", "Can't check whether this call's earlier order went through, so a new one can't be priced yet. Tell the caller you are still checking and ask them to hold on.");
+    }
     const [all, bs] = await Promise.all([menu(), branches()]);
     const branch = bs.find((b) => b.id === branch_id);
     if (!branch) return fail("UNKNOWN_BRANCH", "No branch with that id.");
@@ -154,19 +166,25 @@ export function createFoodicsMcpServer(api: FoodicsClient, quotes: QuoteStore) {
     if (!q) return fail("QUOTE_NOT_FOUND", "No such quote. Price the order again with quote_order.");
     if (!q.placedAt && q.expiresAt.getTime() < Date.now()) return fail("QUOTE_EXPIRED", "The quote expired. Price the order again with quote_order and read the total back.");
     let order: any;
-    try {
-      order = await api.post("/orders", q.request);
-    } catch (e) {
-      // Foodics rejects a reused order UUID with 422 "Duplicate ID.", so a
-      // retry of the same quote can never create a second order.
-      if (e instanceof FoodicsError && e.status === 422 && e.body.errors?.id?.includes("Duplicate ID.")) {
-        order = await api.get(`/orders/${q.orderId}?include=branch`);
-        await quotes.markPlaced(q.id);
-        return ok({ status: "ALREADY_PLACED", order_id: order.id, reference: order.reference, branch: order.branch?.name, total: order.total_price });
+    // No reply or a 5xx doesn't say whether the order was created: send it once more.
+    for (let attempt = 0; attempt < 2 && !order?.id; attempt++) {
+      try {
+        order = await api.post("/orders", q.request);
+      } catch (e) {
+        if (!(e instanceof FoodicsError) || e.status >= 500) continue;
+        // Foodics rejects a reused order UUID with 422 "Duplicate ID.", so a
+        // retry of the same quote can never create a second order.
+        if (e.status === 422 && e.body.errors?.id?.includes("Duplicate ID.")) {
+          order = await api.get(`/orders/${q.orderId}?include=branch`).catch(() => null);
+          if (!order?.id) break;
+          await quotes.markPlaced(q.id);
+          return ok({ status: "ALREADY_PLACED", order_id: order.id, reference: order.reference, branch: order.branch?.name, total: order.total_price });
+        }
+        // Only a first-try rejection proves nothing was created.
+        if (attempt === 0) return fail("FOODICS_REJECTED", e.message, { errors: e.body.errors });
       }
-      if (e instanceof FoodicsError) return fail("FOODICS_REJECTED", e.message, { errors: e.body.errors });
-      throw e;
     }
+    if (!order?.id) return fail("ORDER_STATUS_UNKNOWN", "The order may or may not have reached the branch. Don't say it failed or went through: tell the caller you are checking it. After they answer, call quote_order with the same items; it finds the order if it was placed.");
     await quotes.markPlaced(q.id);
     return ok({ status: "PLACED", order_id: order.id, reference: order.reference, branch: order.branch?.name, total: order.total_price, order_status: "Pending" });
   });

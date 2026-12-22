@@ -37,7 +37,7 @@ export type LlmTool = { type: "function"; function: { name: string; description:
 
 // Fields the bridge fills from the verified session. They are removed from the
 // schemas the model sees, so it cannot even try to set them.
-const INJECTED = ["phone", "customer_id", "session_id"];
+const INJECTED = ["phone", "customer_id", "session_id", "previous_quote_id"];
 const YES = /\b(yes|yeah|yep|yup|sure|ok(ay)?|go ahead|place it|confirm(ed)?|correct|please do|do it|sounds good|perfect|that'?s right|alright)\b|نعم|تمام|اكيد|أكيد|ايوه/i;
 const NO = /\b(no(?! problem)|nope|not|cannot|wait|hold on|change|actually|instead|cancel|remove|add|but|make it|what|how|also|can i)\b|n['’]t\b|\bdont\b|لا/i;
 
@@ -85,6 +85,7 @@ export class BridgeService {
       if (who.ok && who.result.customer?.is_blacklisted) return deny("CUSTOMER_BLACKLISTED", "This customer can't order by phone. A team member from the branch will call them back.");
       if (session.customerId) { args.customer_id = session.customerId; injected.push("customer_id"); }
       args.session_id = session.id; injected.push("session_id");
+      if (session.quoteId) { args.previous_quote_id = session.quoteId; injected.push("previous_quote_id"); }
     }
     if (name === "place_order") {
       if (!session.quoteId || args.quote_id !== session.quoteId) return deny("NOT_THE_LATEST_QUOTE", "Only the most recent quote read to the caller can be placed. Quote again if the cart changed.");
@@ -103,7 +104,7 @@ export class BridgeService {
 
     if (ok && name === "find_customer" && result.status === "FOUND") session.customerId = result.customer.id;
     if (ok && name === "quote_order") { session.quoteId = result.quote_id; session.quotedTurn = session.turns; }
-    if (ok && name === "place_order") session.orderId = result.order_id;
+    if ((ok && name === "place_order") || result.error === "ORDER_ALREADY_PLACED") session.orderId = result.order_id;
     return { tool: name, args: rawArgs, injected, ok, result, ms: Date.now() - started };
   }
 }

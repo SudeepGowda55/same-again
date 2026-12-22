@@ -15,6 +15,7 @@ export class FoodicsClient {
       method,
       headers: { Authorization: `Bearer ${this.token}`, Accept: "application/json", "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(10_000),
     });
     const json = (await res.json().catch(() => ({}))) as any;
     if (!res.ok) throw new FoodicsError(res.status, json);
