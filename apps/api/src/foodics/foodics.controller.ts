@@ -80,6 +80,8 @@ export class FoodicsController {
         ...(filter.customer_id && { customerId: filter.customer_id }),
         ...(filter.branch_id && { branchId: filter.branch_id }),
         ...(filter.status && { status: Number(filter.status) }),
+        // Demo only: placed orders drop off after 30 minutes, so one visitor's order isn't the next one's "usual".
+        OR: [{ status: { not: 1 } }, { createdAt: { gte: new Date(Date.now() - 30 * 60_000) } }],
       },
       orderBy: { createdAt: req.query.sort === "created_at" ? "asc" : "desc" },
       include: { customer: true, branch: true },
