@@ -249,7 +249,7 @@ export function CallApp() {
           <label className="mt-4 flex items-center gap-2 text-xs text-[rgba(255,227,234,0.65)]">
             <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} /> Hands-free (talk when it says “your turn”)
           </label>
-          <p className="mt-4 text-[11px] leading-relaxed text-[rgba(255,227,234,0.45)]">All callers, numbers and orders are fake. Calls are rate-limited; audio is sent to Deepgram (Groq as backup) for transcription and is not stored; the text transcript and your IP address are kept with the demo call record.</p>
+          <p className="mt-4 text-[11px] leading-relaxed text-[rgba(255,227,234,0.45)]">All callers, numbers and orders are fake. Calls are rate-limited; audio is sent to Deepgram for transcription and is not stored; the text transcript and your IP address are kept with the demo call record.</p>
         </section>
 
         {/* the call */}
