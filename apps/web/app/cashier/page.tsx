@@ -89,7 +89,7 @@ export default function Cashier() {
               <div className="mx-auto -mt-6 mb-2 h-4 w-14 rounded-b bg-gradient-to-b from-[#e6e2e3] to-[#9b9294]" />
               <div className="flex items-center justify-between text-xs"><span className="font-bold" style={{ color: STATUS[o.status]?.[1] }}>● {STATUS[o.status]?.[0]}</span><span className="opacity-60">{ago(o.created_at)}</span></div>
               <div className="mt-1 text-4xl font-bold">#{o.reference}</div>
-              <div className="text-xs opacity-70">PICKUP · {o.customer?.name ?? "walk-in"} · {o.customer ? `+966 ${o.customer.phone}` : ""}</div>
+              <div className="text-xs opacity-70">PICKUP · {o.customer ? `${o.customer.name} · +966 ${o.customer.phone}` : "new caller"}</div>
               <div className="ticket-rule my-3" />
               {o.products.map((p, i) => (
                 <div key={i} className="py-0.5">
@@ -107,7 +107,7 @@ export default function Cashier() {
 
       <section className="mt-6" aria-label="Earlier orders">
         <h2 className="font-[family-name:var(--font-ticket)] text-xs tracking-wide text-[rgba(255,227,234,0.6)]">EARLIER ORDERS (FAKE HISTORY)</h2>
-        <div className="mt-3 grid gap-2 md:grid-cols-2">
+        <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
           {history.map((o) => (
             <div key={o.id} className="panel flex items-center justify-between px-4 py-3 text-sm">
               <span className="font-[family-name:var(--font-ticket)]">#{o.reference}</span>

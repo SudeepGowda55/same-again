@@ -24,7 +24,7 @@ export function Nav() {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   return (
-    <header className="fixed inset-x-0 top-0 z-50">
+    <header className="fixed inset-x-0 top-0 z-50 bg-[var(--color-pom-ink)]/85 backdrop-blur">
       <div className="bg-[var(--color-pom-ink)] py-1.5 text-center font-[family-name:var(--font-ticket)] text-[11px] tracking-wide text-[var(--color-saffron)]">
         {SITE.disclaimer} Fake restaurant, fake data.
       </div>

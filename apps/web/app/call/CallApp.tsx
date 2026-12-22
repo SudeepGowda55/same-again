@@ -224,7 +224,7 @@ export function CallApp() {
         <TLink href="/cashier" className="btn btn-ghost">Open the Olaya cashier screen ↗</TLink>
       </div>
 
-      <div className="mt-10 grid gap-6 lg:grid-cols-[340px_1fr_360px]">
+      <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-[340px_1fr_360px]">
         {/* caller ID */}
         <section className="panel p-5" aria-label="Caller ID">
           <h2 className="font-[family-name:var(--font-ticket)] text-xs tracking-wide text-[rgba(255,227,234,0.6)]">CALLER ID</h2>
@@ -249,7 +249,7 @@ export function CallApp() {
           <label className="mt-4 flex items-center gap-2 text-xs text-[rgba(255,227,234,0.65)]">
             <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} /> Hands-free (talk when it says “your turn”)
           </label>
-          <p className="mt-4 text-[11px] leading-relaxed text-[rgba(255,227,234,0.45)]">All callers, numbers and orders are fake. Calls are rate-limited; audio is sent to Groq for transcription and not stored by this demo.</p>
+          <p className="mt-4 text-[11px] leading-relaxed text-[rgba(255,227,234,0.45)]">All callers, numbers and orders are fake. Calls are rate-limited; audio is sent to Deepgram (Groq as backup) for transcription and is not stored; the text transcript and your IP address are kept with the demo call record.</p>
         </section>
 
         {/* the call */}
@@ -281,8 +281,8 @@ export function CallApp() {
           {error && <p className="mt-3 text-sm text-[var(--color-chilli)]" role="alert">{error}</p>}
           <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim() && session.current && (mode === "listening" || mode === "hearing")) { void send({ text: text.trim() }); setText(""); } }}>
             <input value={text} onChange={(e) => setText(e.target.value)} placeholder={live ? "…or type what the caller says" : "Start a call first"} disabled={!live} aria-label="Type a reply"
-              className="flex-1 rounded-md border border-[rgba(255,227,234,0.2)] bg-[var(--color-pom-ink)] px-3 py-2.5 text-sm outline-none focus:border-[var(--color-saffron)]" />
-            {!handsFree && live && (
+              className="min-w-0 flex-1 rounded-md border border-[rgba(255,227,234,0.2)] bg-[var(--color-pom-ink)] px-3 py-2.5 text-sm outline-none focus:border-[var(--color-saffron)]" />
+            {!handsFree && live && mic.current && (
               <button type="button" onPointerDown={() => { startRec(); set("hearing"); }} onPointerUp={stopRec} className="btn btn-paper">Hold to talk</button>
             )}
             <button className="btn btn-ghost" disabled={!live}>Send</button>

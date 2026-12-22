@@ -13,7 +13,7 @@ const CHAPTERS = [
   {
     tag: "find_customer",
     title: "Caller ID first.",
-    body: "Before anyone speaks, the bridge looks the number up with GET /customers?filter[phone]=, the first step in Foodics' Call Center guide. The model never sees the phone field, so it can't look up anyone else.",
+    body: "Before anyone speaks, the bridge looks the number up with GET /customers?filter[phone]=, the first step in Foodics' Call Center guide. The model can't set the phone field, so it can't look up anyone else.",
   },
   {
     tag: "get_last_orders",
@@ -22,13 +22,13 @@ const CHAPTERS = [
   },
   {
     tag: "quote_order",
-    title: "Priced by Foodics, read back word for word.",
+    title: "Priced by the orders calculator, read back to the caller.",
     body: "The cart goes to /orders_calculator. The exact order body is stored as a quote for five minutes, and the agent reads the 15% VAT-inclusive total from it, never from its own maths.",
   },
   {
     tag: "place_order",
     title: "Only a clear yes prints it.",
-    body: "place_order takes a quote id, not items, so nothing can change at the last step. The bridge checks it's the newest quote, that the caller heard it, and that their next words were a yes. Retries reuse the order UUID, and Foodics' “Duplicate ID.” rule blocks a second order.",
+    body: "place_order takes a quote id, not items, so nothing can change at the last step. The bridge checks it's the newest quote, priced in the turn just before, and that the caller's next words were a yes. Retries reuse the order UUID, and Foodics' “Duplicate ID.” rule blocks a second order.",
   },
 ];
 
@@ -90,7 +90,7 @@ export function StoryScroll() {
             </div>
           </div>
         ))}
-        <div className="absolute left-1/2 top-[92px] flex -translate-x-1/2 gap-2" style={{ opacity: chapter >= 0 ? 1 : 0 }} aria-hidden>
+        <div className="absolute left-1/2 top-[112px] max-md:top-[128px] flex -translate-x-1/2 gap-2" style={{ opacity: chapter >= 0 ? 1 : 0 }} aria-hidden>
           {CHAPTERS.map((c, i) => <span key={c.tag} className={`h-1.5 rounded-full transition-all duration-500 ${i <= chapter ? "w-10 bg-[var(--color-saffron)]" : "w-5 bg-[rgba(255,227,234,0.25)]"}`} />)}
         </div>
       </div>
